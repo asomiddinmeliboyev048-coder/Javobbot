@@ -8,13 +8,13 @@ from typing import Iterable
 def normalize_text(value: str) -> str:
     value = unicodedata.normalize("NFKC", value or "").casefold().strip()
     value = value.replace("’", "'").replace("ʻ", "'").replace("`", "'")
-    value = re.sub(r"[^\\w\\s'-]", " ", value, flags=re.UNICODE)
-    return re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"[^\w\s'-]", " ", value, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", value).strip()
 
 def personalize(template: str, first_name: str | None) -> str:
     name = (first_name or "").strip()
     if not name:
-        return re.sub(r"\\s{2,}", " ", template.replace("{name}", "")).strip()
+        return re.sub(r"\s{2,}", " ", template.replace("{name}", "")).strip()
     return template.replace("{name}", name)
 
 def _contains_any(text: str, phrases: Iterable[str]) -> bool:
