@@ -6,6 +6,7 @@ import re
 import aiohttp
 
 from config import GEMINI_API_KEY, GEMINI_MODEL, PERSONALITY_CONTEXT
+from services.answer_engine import generate_local_reply
 
 logger = logging.getLogger("javobbot.ai")
 _gemini_quota_exhausted = False
@@ -78,8 +79,8 @@ def _local_fallback(history: list[dict], incoming_text: str) -> dict:
 
 async def generate_reply(history: list[dict], incoming_text: str) -> dict:
     global _gemini_quota_exhausted
-    if _gemini_quota_exhausted:
-        return _local_fallback(history, incoming_text)
+    if not GEMINI_API_KEY or _gemini_quota_exhausted:
+        return generate_local_reply(incoming_text)
 
     contents = []
     for item in history:
