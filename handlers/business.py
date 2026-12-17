@@ -45,9 +45,9 @@ def _media(message: Message) -> tuple[str, str | None, str]:
 async def _notify_owner(bot: Bot, owner_id: int, message: Message,
                         sender_name: str, sender_username: str | None) -> None:
     username = f"@{sender_username}" if sender_username else "username yo'q"
-    header = (f"📩 Yangi Business xabari\\n"
-              f"👤 {sender_name} ({username})\\n"
-              f"🆔 Chat: {message.chat.id}\\n"
+    header = (f"📩 Yangi Business xabari\n"
+              f"👤 {sender_name} ({username})\n"
+              f"🆔 Chat: {message.chat.id}\n"
               f"📦 Turi: {message.content_type}")
     try:
         await bot.send_message(owner_id, header, parse_mode=None)
