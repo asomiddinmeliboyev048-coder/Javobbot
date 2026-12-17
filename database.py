@@ -69,8 +69,8 @@ async def init_db() -> None:
         # Old database installations are upgraded safely without deleting existing records.
         await conn.execute("ALTER TABLE pending_replies ADD COLUMN IF NOT EXISTS sender_name TEXT")
         await conn.execute("ALTER TABLE pending_replies ADD COLUMN IF NOT EXISTS sender_username TEXT")
-        migration_path = Path(__file__).parent / "migrations" / "001_multi_tenant_business_assistant.sql"
-        if migration_path.exists():
+        migrations_dir = Path(__file__).parent / "migrations"
+        for migration_path in sorted(migrations_dir.glob("*.sql")):
             await conn.execute(migration_path.read_text(encoding="utf-8"))
 
 
@@ -301,3 +301,77 @@ async def mark_message_deleted(connection_id: str, chat_id: int, message_id: int
             connection_id,
         )
     return dict(archived) if archived else None
+
+
+async def get_owner_connections(owner_user_id: int) -> list[dict]:
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT bc.connection_id, bc.is_enabled, bc.can_reply,
+                      cs.auto_reply_enabled, cs.first_reply_text
+               FROM business_connections bc
+               LEFT JOIN connection_settings cs USING(connection_id)
+               WHERE bc.owner_user_id=$1 ORDER BY bc.updated_at DESC""",
+            owner_user_id,
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_connection_stats(connection_id: str) -> dict:
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            """SELECT
+                 COUNT(*) FILTER (WHERE role='user') AS incoming,
+                 COUNT(*) FILTER (WHERE role='assistant') AS outgoing,
+                 COUNT(DISTINCT chat_id) AS chats,
+                 COUNT(*) FILTER (WHERE is_deleted=TRUE) AS deleted
+               FROM chat_messages WHERE connection_id=$1""",
+            connection_id,
+        )
+        pending = await conn.fetchval(
+            "SELECT COUNT(*) FROM pending_replies WHERE connection_id=$1 AND status='pending'",
+            connection_id,
+        )
+        today = await conn.fetchrow(
+            """SELECT incoming_messages, outgoing_messages, unique_chats, deleted_messages
+               FROM daily_analytics WHERE connection_id=$1 AND day=CURRENT_DATE""",
+            connection_id,
+        )
+    result = dict(row) if row else {}
+    result["pending"] = int(pending or 0)
+    result["today"] = dict(today) if today else {}
+    return result
+
+
+async def set_owner_panel_connection(owner_user_id: int, connection_id: str,
+                                     awaiting_action: str | None = None) -> bool:
+    async with get_pool().acquire() as conn:
+        owns = await conn.fetchval(
+            "SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND connection_id=$2",
+            owner_user_id, connection_id,
+        )
+        if not owns:
+            return False
+        await conn.execute(
+            """INSERT INTO owner_panel_state(owner_user_id, connection_id, awaiting_action)
+               VALUES($1,$2,$3) ON CONFLICT(owner_user_id) DO UPDATE SET
+               connection_id=EXCLUDED.connection_id, awaiting_action=EXCLUDED.awaiting_action,
+               updated_at=NOW()""",
+            owner_user_id, connection_id, awaiting_action,
+        )
+    return True
+
+
+async def get_owner_panel_state(owner_user_id: int):
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT * FROM owner_panel_state WHERE owner_user_id=$1", owner_user_id
+        )
+    return dict(row) if row else None
+
+
+async def set_owner_panel_action(owner_user_id: int, action: str | None) -> None:
+    async with get_pool().acquire() as conn:
+        await conn.execute(
+            "UPDATE owner_panel_state SET awaiting_action=$2, updated_at=NOW() WHERE owner_user_id=$1",
+            owner_user_id, action,
+        )
