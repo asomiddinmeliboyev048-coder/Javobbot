@@ -4,7 +4,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 from database import (
-    get_owner_connections, get_connection_settings, set_connection_auto_reply,
+    get_owner_connections, get_connection_settings, set_connection_auto_reply, ensure_connection_settings,
     set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state, add_connection_faq, list_connection_faq,
 )
 
@@ -38,6 +38,7 @@ async def show_panel(message: Message) -> None:
     await message.answer("JavobBot boshqaruv paneli. O'zingiz boshqarmoqchi bo'lgan Business ulanishini tanlang:")
     for item in connections:
         cid = item["connection_id"]
+        await ensure_connection_settings(cid, message.from_user.id)
         settings = await get_connection_settings(cid)
         enabled = settings.get("auto_reply_enabled", True)
         status = "Ulangan" if item["is_enabled"] and item["can_reply"] else "Ruxsat yoki ulanishni tekshiring"
@@ -60,11 +61,15 @@ async def panel_callback(callback: CallbackQuery) -> None:
     if not await set_owner_panel_connection(callback.from_user.id, connection_id):
         await callback.answer("Bu Business ulanish sizga tegishli emas.", show_alert=True)
         return
+    await ensure_connection_settings(connection_id, callback.from_user.id)
 
     if action == "auto":
         settings = await get_connection_settings(connection_id)
         current = settings.get("auto_reply_enabled", True)
-        await set_connection_auto_reply(connection_id, callback.from_user.id, not current)
+        saved = await set_connection_auto_reply(connection_id, callback.from_user.id, not current)
+        if not saved:
+            await callback.answer("Sozlama saqlanmadi. Business ulanish holatini tekshiring.", show_alert=True)
+            return
         updated = await get_connection_settings(connection_id)
         await callback.message.edit_reply_markup(
             reply_markup=_connection_keyboard(connection_id, updated.get("auto_reply_enabled", True))
