@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from aiogram import Bot, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import Message, BusinessMessagesDeleted
+from aiogram.types import Message, BusinessMessagesDeleted, InlineKeyboardMarkup, InlineKeyboardButton
 
 from database import (
     get_connection_owner, ensure_connection_settings, get_connection_settings,
@@ -118,6 +118,11 @@ async def handle_business_message(message: Message, bot: Bot) -> None:
                     f"⚠️ <b>Javob egasi ko'rib chiqishi kerak</b>\n"
                     f"Sabab: {result['reason']}\n"
                     f"Navbat raqami: #{pending_id}",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                        InlineKeyboardButton(text="✅ Javobni yuborish", callback_data=f"approve:{pending_id}"),
+                        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"reject:{pending_id}"),
+                    ]]),
+                    parse_mode=None,
                 )
             except TelegramAPIError:
                 logger.exception("Tasdiq xabari egasiga yuborilmadi")
