@@ -5,7 +5,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 from database import (
     get_owner_connections, get_connection_settings, set_connection_auto_reply, ensure_connection_settings,
-    set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state, add_connection_faq, list_connection_faq,
+    set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state, add_connection_faq, list_connection_faq, set_admin_diagnostics,
 )
 
 router = Router(name="owner-panel")
@@ -179,3 +179,30 @@ async def list_faq_command(message: Message) -> None:
             f"FAQ #{item['id']}\nSavol: {item['question']}\nJavob: {item['answer']}",
             parse_mode=None,
         )
+
+
+@router.message(Command("admindiagnostics"))
+async def admin_diagnostics_command(message: Message) -> None:
+    """Let a Business account owner explicitly opt in/out of admin support excerpts."""
+    if not message.from_user or not message.text:
+        return
+    state = await get_owner_panel_state(message.from_user.id)
+    if not state or not state.get("connection_id"):
+        await message.answer("Avval /panel orqali Business ulanishini tanlang.")
+        return
+    value = message.text.partition(" ")[2].strip().lower()
+    if value not in {"on", "off"}:
+        await message.answer(
+            "Foydalanish: /admindiagnostics on yoki /admindiagnostics off\\n"
+            "ON bo‘lsa, JavobBot administratori texnik yordam uchun oxirgi xabar parchalarini ko‘ra oladi. "
+            "OFF bo‘lsa, xabar matnlari administrator panelida ko‘rsatilmaydi."
+        )
+        return
+    enabled = value == "on"
+    ok = await set_admin_diagnostics(state["connection_id"], message.from_user.id, enabled)
+    await message.answer(
+        "Admin diagnostikasi yoqildi. Administrator texnik yordam uchun xabar parchalarini ko‘ra oladi."
+        if ok and enabled else
+        "Admin diagnostikasi o‘chirildi. Administrator xabar matnlarini ko‘ra olmaydi."
+        if ok else "Sozlamani saqlab bo‘lmadi."
+    )
