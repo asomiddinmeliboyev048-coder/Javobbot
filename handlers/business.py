@@ -143,6 +143,14 @@ async def handle_business_message(message: Message, bot: Bot) -> None:
                 )
             except TelegramAPIError:
                 logger.exception("Tasdiq xabari egasiga yuborilmadi")
+            # Noma'lum savol javobsiz qolmasin: egasiga tasdiqqa yuborilganini
+            # mijozga darhol, xavfsiz tarzda bildiramiz.
+            await bot.send_message(
+                chat_id=message.chat.id,
+                text=f"Xabaringizni oldim, {sender.first_name if sender and sender.first_name else 'rahmat'}. Aniq javob berish uchun akkaunt egasi bilan tekshiryapman. Tez orada sizga javob qaytaramiz.",
+                business_connection_id=connection_id,
+                parse_mode=None,
+            )
             return
 
         await bot.send_message(
