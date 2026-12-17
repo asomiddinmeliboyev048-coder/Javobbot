@@ -5,7 +5,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 from database import (
     get_owner_connections, get_connection_settings, set_connection_auto_reply,
-    set_first_reply_text, get_connection_stats, set_owner_panel_connection,
+    set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state,
 )
 
 router = Router(name="owner-panel")
@@ -101,7 +101,7 @@ async def panel_callback(callback: CallbackQuery) -> None:
 async def first_reply_command(message: Message) -> None:
     if not message.from_user or not message.text:
         return
-    state = await __import__("database").get_owner_panel_state(message.from_user.id)
+    state = await get_owner_panel_state(message.from_user.id)
     if not state or not state.get("connection_id"):
         await message.answer("Avval /panel orqali Business ulanishini tanlang.")
         return
@@ -117,7 +117,7 @@ async def first_reply_command(message: Message) -> None:
 async def auto_reply_command(message: Message) -> None:
     if not message.from_user or not message.text:
         return
-    state = await __import__("database").get_owner_panel_state(message.from_user.id)
+    state = await get_owner_panel_state(message.from_user.id)
     if not state or not state.get("connection_id"):
         await message.answer("Avval /panel orqali Business ulanishini tanlang.")
         return
@@ -127,4 +127,7 @@ async def auto_reply_command(message: Message) -> None:
         return
     enabled = value == "on"
     ok = await set_connection_auto_reply(state["connection_id"], message.from_user.id, enabled)
-    await message.answer("Avto javob yoqildi." if enabled else "Avto javob o'chirildi." if ok else "Sozlamani saqlab bo'lmadi.")
+    if not ok:
+        await message.answer("Sozlamani saqlab bo'lmadi.")
+    else:
+        await message.answer("Avto javob yoqildi." if enabled else "Avto javob o'chirildi.")
