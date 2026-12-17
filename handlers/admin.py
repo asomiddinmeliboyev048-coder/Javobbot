@@ -74,9 +74,14 @@ async def _send_account_details(target, bot: Bot, row: dict) -> None:
         f"Suhbatlar: {row.get('chats_count', 0)}\n"
         f"Admin diagnostikasi: {diagnostics}"
     )
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="↩️ Hisoblar ro‘yxati", callback_data="adm:list:0")]
-    ])
+    buttons = []
+    if row["admin_diagnostics_enabled"]:
+        buttons.append([InlineKeyboardButton(
+            text="🗂 Ruxsat berilgan xabar parchalarini ko‘rish",
+            callback_data=f"adm:history:{row['owner_user_id']}"
+        )])
+    buttons.append([InlineKeyboardButton(text="↩️ Hisoblar ro‘yxati", callback_data="adm:list:0")])
+    keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
     await target.answer(text, reply_markup=keyboard, parse_mode="HTML")
 
 
@@ -121,6 +126,29 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
             f"Xabarlar: {messages}\nSuhbatlar: {chats}",
             reply_markup=_home_keyboard(),
         )
+    elif action == "history":
+        account_rows = await get_admin_connection(int(raw))
+        visible = []
+        for account in account_rows:
+            excerpts = await get_admin_recent_chats(account["connection_id"], 10)
+            visible.extend((account, item) for item in excerpts)
+        if not visible:
+            await callback.message.answer(
+                "Xabar tarixi mavjud emas yoki hisob egasi admin diagnostikasiga ruxsat bermagan.",
+                parse_mode=None,
+            )
+        else:
+            for account, item in visible[:20]:
+                role = "Mijoz" if item["role"] == "user" else "Bot"
+                deleted = " · o‘chirilgan" if item.get("is_deleted") else ""
+                created = item["created_at"].strftime("%d.%m.%Y %H:%M UTC")
+                excerpt = escape((item.get("content") or "[matn yo‘q]")[:900])
+                await callback.message.answer(
+                    f"💬 <b>{role}</b>{deleted} · {created}\\n"
+                    f"Chat ID: <code>{item['chat_id']}</code>\\n{excerpt}",
+                    parse_mode="HTML",
+                )
+        await callback.answer()
     elif action == "home":
         rows = await get_admin_connections()
         active = sum(bool(r["is_enabled"]) for r in rows)
