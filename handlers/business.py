@@ -45,11 +45,30 @@ def _media(message: Message) -> tuple[str, str | None, str]:
 async def _notify_owner(bot: Bot, owner_id: int, message: Message,
                         sender_name: str, sender_username: str | None) -> None:
     username = f"@{sender_username}" if sender_username else "username yo'q"
-    header = f"Yangi Business xabari | {sender_name} (@{username}) | Chat {message.chat.id} | Turi {message.content_type}"
+    header = (f"📩 Yangi Business xabari\\n"
+              f"👤 {sender_name} ({username})\\n"
+              f"🆔 Chat: {message.chat.id}\\n"
+              f"📦 Turi: {message.content_type}")
     try:
         await bot.send_message(owner_id, header, parse_mode=None)
         if message.text:
             await bot.send_message(owner_id, message.text[:4000], parse_mode=None)
+        elif message.photo:
+            await bot.send_photo(owner_id, message.photo[-1].file_id, caption=message.caption)
+        elif message.video:
+            await bot.send_video(owner_id, message.video.file_id, caption=message.caption)
+        elif message.document:
+            await bot.send_document(owner_id, message.document.file_id, caption=message.caption)
+        elif message.audio:
+            await bot.send_audio(owner_id, message.audio.file_id, caption=message.caption)
+        elif message.voice:
+            await bot.send_voice(owner_id, message.voice.file_id, caption=message.caption)
+        elif message.animation:
+            await bot.send_animation(owner_id, message.animation.file_id, caption=message.caption)
+        elif message.video_note:
+            await bot.send_video_note(owner_id, message.video_note.file_id)
+        elif message.sticker:
+            await bot.send_sticker(owner_id, message.sticker.file_id)
         else:
             await bot.copy_message(
                 chat_id=owner_id, from_chat_id=message.chat.id,
@@ -57,6 +76,7 @@ async def _notify_owner(bot: Bot, owner_id: int, message: Message,
             )
     except TelegramAPIError:
         logger.exception("Business owner %s ga xabar nusxasini yuborib bo'lmadi", owner_id)
+
 
 
 @router.business_message()
