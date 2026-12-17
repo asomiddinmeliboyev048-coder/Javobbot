@@ -186,7 +186,7 @@ async def business_text_handler(message: Message):
                 f"<b>Kimdan:</b> {escape_html(sender_name)} "
                 f"(@{escape_html(sender_username) if sender_username else 'username yo‘q'})\\n"
                 f"<b>Telegram ID:</b> {sender.id if sender else 'mavjud emas'}\\n"
-                + (f"<b>Profil:</b> <a href=\\"tg://user?id={sender.id}\\">Telegram profilini ochish</a>\\n" if sender else "")
+                + (f'<b>Profil:</b> <a href="tg://user?id={sender.id}">Telegram profilini ochish</a>\\n' if sender else "")
                 + f"<b>Sabab:</b> {escape_html(result['reason'])}\\n"
                 + f"<b>Xabar:</b> {escape_html(text)}\\n"
                 + f"<b>AI taklifi:</b> {escape_html(result['reply'])}\\n\\n"
