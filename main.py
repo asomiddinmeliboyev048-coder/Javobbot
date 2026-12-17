@@ -14,7 +14,7 @@ from aiogram.exceptions import TelegramAPIError
 from config import BOT_TOKEN, ADMIN_ID
 from database import (
     init_db, close_db, save_message, get_history, create_pending, ensure_connection_settings,
-    get_pending, resolve_pending, save_connection, get_stats, mark_disclosure_once,
+    get_pending, resolve_pending, save_connection, get_stats, mark_disclosure_once, get_connection_owner,
 )
 from ai_service import generate_reply
 from handlers.business import router as business_router
@@ -254,13 +254,14 @@ async def business_text_handler(message: Message):
 
 @router.callback_query(F.data.startswith("approve:"))
 async def approve_reply(callback: CallbackQuery):
-    if not callback.from_user or callback.from_user.id != ADMIN_ID:
-        await callback.answer("Ruxsat yo'q.", show_alert=True)
-        return
     pending_id = int(callback.data.split(":", 1)[1])
     pending = await get_pending(pending_id)
     if not pending or pending["status"] != "pending":
         await callback.answer("Bu javob allaqachon ko'rib chiqilgan.")
+        return
+    owner_id = await get_connection_owner(pending["connection_id"])
+    if not callback.from_user or callback.from_user.id != owner_id:
+        await callback.answer("Bu javob boshqa Business egasiga tegishli.", show_alert=True)
         return
     try:
         connection = await bot.get_business_connection(pending["connection_id"])
