@@ -331,6 +331,12 @@ async def main():
     health_runner = await start_health_server()
     logger.info("JavobBot polling orqali ishga tushmoqda")
     try:
+        # Oldingi deploy yoki boshqa konfiguratsiyadan qolgan webhook polling bilan
+        # to'qnashmasligi uchun polling boshlanishidan avval webhookni o'chiramiz.
+        webhook_info = await bot.get_webhook_info()
+        if webhook_info.url:
+            logger.warning("Faol webhook topildi; polling uchun o'chirilmoqda: %s", webhook_info.url)
+            await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(
             bot,
             allowed_updates=dp.resolve_used_update_types(),
