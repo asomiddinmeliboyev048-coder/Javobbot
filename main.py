@@ -18,7 +18,7 @@ from database import (
 )
 from ai_service import generate_reply
 from handlers.business import router as business_router
-from handlers.panel import router as panel_router
+from handlers.panel import router as panel_router\nfrom handlers.admin import router as admin_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,7 +30,7 @@ bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 router = Router()
 dp.include_router(business_router)
-dp.include_router(panel_router)
+dp.include_router(admin_router)\ndp.include_router(panel_router)
 dp.include_router(router)
 
 
