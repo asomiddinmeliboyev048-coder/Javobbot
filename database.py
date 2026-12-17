@@ -134,18 +134,23 @@ async def resolve_pending(pending_id: int, status: str) -> bool:
 
 
 async def save_connection(connection_id: str, owner_user_id: int, enabled: bool,
-                          can_reply: bool) -> None:
+                          can_reply: bool, first_name: str | None = None,
+                          last_name: str | None = None, username: str | None = None) -> None:
     async with get_pool().acquire() as conn:
         await conn.execute(
             """INSERT INTO business_connections
-               (connection_id, owner_user_id, is_enabled, can_reply, updated_at)
-               VALUES($1, $2, $3, $4, NOW())
+               (connection_id, owner_user_id, is_enabled, can_reply, owner_first_name,
+                owner_last_name, owner_username, updated_at)
+               VALUES($1, $2, $3, $4, $5, $6, $7, NOW())
                ON CONFLICT(connection_id) DO UPDATE SET
                  owner_user_id=EXCLUDED.owner_user_id,
                  is_enabled=EXCLUDED.is_enabled,
                  can_reply=EXCLUDED.can_reply,
+                 owner_first_name=EXCLUDED.owner_first_name,
+                 owner_last_name=EXCLUDED.owner_last_name,
+                 owner_username=EXCLUDED.owner_username,
                  updated_at=NOW()""",
-            connection_id, owner_user_id, enabled, can_reply
+            connection_id, owner_user_id, enabled, can_reply, first_name, last_name, username
         )
 
 
@@ -412,5 +417,61 @@ async def list_connection_faq(connection_id: str, owner_user_id: int) -> list[di
             """SELECT id, question, answer, is_active FROM knowledge_faq
                WHERE connection_id=$1 AND owner_user_id=$2 ORDER BY id DESC LIMIT 30""",
             connection_id, owner_user_id,
+        )
+    return [dict(row) for row in rows]
+
+async def get_admin_connections() -> list[dict]:
+    """Global account directory; caller must enforce ADMIN_ID authorization."""
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT bc.connection_id, bc.owner_user_id, bc.owner_first_name,
+                      bc.owner_last_name, bc.owner_username, bc.created_at,
+                      bc.is_enabled, bc.can_reply, bc.admin_diagnostics_enabled,
+                      COALESCE(cs.auto_reply_enabled, FALSE) AS auto_reply_enabled,
+                      COUNT(cm.id)::BIGINT AS messages_count,
+                      COUNT(DISTINCT cm.chat_id)::BIGINT AS chats_count
+               FROM business_connections bc
+               LEFT JOIN connection_settings cs USING(connection_id)
+               LEFT JOIN chat_messages cm USING(connection_id)
+               GROUP BY bc.connection_id, cs.auto_reply_enabled
+               ORDER BY bc.created_at DESC"""
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_admin_connection(owner_user_id: int) -> list[dict]:
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT bc.connection_id, bc.owner_user_id, bc.owner_first_name,
+                      bc.owner_last_name, bc.owner_username, bc.created_at,
+                      bc.is_enabled, bc.can_reply, bc.admin_diagnostics_enabled,
+                      COALESCE(cs.auto_reply_enabled, FALSE) AS auto_reply_enabled,
+                      COUNT(cm.id)::BIGINT AS messages_count,
+                      COUNT(DISTINCT cm.chat_id)::BIGINT AS chats_count
+               FROM business_connections bc
+               LEFT JOIN connection_settings cs USING(connection_id)
+               LEFT JOIN chat_messages cm USING(connection_id)
+               WHERE bc.owner_user_id=$1
+               GROUP BY bc.connection_id, cs.auto_reply_enabled
+               ORDER BY bc.created_at DESC""",
+            owner_user_id,
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_admin_recent_chats(connection_id: str, limit: int = 10) -> list[dict]:
+    """Return message excerpts only for explicitly consented support diagnostics."""
+    async with get_pool().acquire() as conn:
+        allowed = await conn.fetchval(
+            "SELECT admin_diagnostics_enabled FROM business_connections WHERE connection_id=$1",
+            connection_id,
+        )
+        if not allowed:
+            return []
+        rows = await conn.fetch(
+            """SELECT chat_id, role, content, created_at, is_deleted
+               FROM chat_messages WHERE connection_id=$1
+               ORDER BY id DESC LIMIT $2""",
+            connection_id, min(max(limit, 1), 20),
         )
     return [dict(row) for row in rows]
