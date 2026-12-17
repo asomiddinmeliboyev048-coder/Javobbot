@@ -375,3 +375,26 @@ async def set_owner_panel_action(owner_user_id: int, action: str | None) -> None
             "UPDATE owner_panel_state SET awaiting_action=$2, updated_at=NOW() WHERE owner_user_id=$1",
             owner_user_id, action,
         )
+
+
+async def add_connection_faq(connection_id: str, owner_user_id: int,
+                             question: str, answer: str) -> int:
+    async with get_pool().acquire() as conn:
+        return int(await conn.fetchval(
+            """INSERT INTO knowledge_faq(connection_id, owner_user_id, question, answer)
+               SELECT $1,$2,$3,$4
+               WHERE EXISTS (SELECT 1 FROM business_connections
+                             WHERE connection_id=$1 AND owner_user_id=$2)
+               RETURNING id""",
+            connection_id, owner_user_id, question[:500], answer[:3000],
+        ) or 0)
+
+
+async def list_connection_faq(connection_id: str, owner_user_id: int) -> list[dict]:
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT id, question, answer, is_active FROM knowledge_faq
+               WHERE connection_id=$1 AND owner_user_id=$2 ORDER BY id DESC LIMIT 30""",
+            connection_id, owner_user_id,
+        )
+    return [dict(row) for row in rows]
