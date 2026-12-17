@@ -26,7 +26,7 @@ Telegram Business uchun shaxsiy AI yordamchi. U oddiy, xavfsiz savollarga tabiiy
 3. Telegram akkauntingizda **Settings → Telegram Business → Chatbots** bo'limiga o'tib, botni ulang.
 4. Botga kerakli chatlarga kirish va xabarlarga javob berish huquqini bering.
 5. O'zingizning Telegram raqamli ID'ingizni aniqlang — bu `ADMIN_ID`.
-6. Google AI Studio'dan Gemini API key va PostgreSQL ulanish URL'ini tayyorlang.
+6. PostgreSQL ulanish URL'ini tayyorlang. Gemini API key ixtiyoriy; kalitsiz ham mahalliy javoblar ishlaydi.
 
 ## 2. Lokal ishga tushirish
 
@@ -45,7 +45,7 @@ pip install -r requirements.txt
 ```env
 BOT_TOKEN=...
 ADMIN_ID=...
-GEMINI_API_KEY=...
+GEMINI_API_KEY=  # ixtiyoriy
 GEMINI_MODEL=gemini-2.5-flash
 DATABASE_URL=postgresql://...
 DATABASE_SSL=require
@@ -81,7 +81,7 @@ Avval botning o'ziga shaxsiy chatdan `/start` yuboring. Shunda u muhim xabarlarn
 - Suhbat xotirasi shaxsiy ma'lumotlarni o'z ichiga olishi mumkin; PostgreSQL'ga kirishni cheklang va kerak bo'lsa ma'lumotlarni o'chirish siyosatini qo'shing.
 - Gemini API bepul tarifida so'rov limiti mavjud; limitlar model va hisobga qarab o'zgarishi mumkin. Google AI Studio bepul tarifida yuborilgan kontent mahsulotlarni yaxshilash uchun ishlatilishi mumkin.
 
-## 5. Hozirgi cheklovlar
+## 5. Multi-tenant yangilanishi (feature branch)\n\nYangi feature branch'da bir nechta Telegram Business egasini qo'llab-quvvatlash, har bir ulanish uchun alohida sozlamalar, FAQ, xabar arxivi va statistika tayyorlanmoqda. Birinchi javob matni {name} o'zgaruvchisi orqali mijoz ismi bilan shaxsiylashtiriladi. O'zgarishlar production bazasiga faqat alohida tekshiruvdan keyin qo'llanadi.\n\n## 6. Hozirgi cheklovlar
 
 Bu birinchi MVP: hozircha faqat matnli Business xabarlar qayta ishlanadi. Rasm, ovoz, video, chat uchun alohida yoqish/o'chirish sozlamalari, xotirani tozalash, admin panelni kengaytirish va testlar keyingi bosqichlarda qo'shiladi.
 
