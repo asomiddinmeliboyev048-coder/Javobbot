@@ -475,3 +475,12 @@ async def get_admin_recent_chats(connection_id: str, limit: int = 10) -> list[di
             connection_id, min(max(limit, 1), 20),
         )
     return [dict(row) for row in rows]
+
+async def set_admin_diagnostics(connection_id: str, owner_user_id: int, enabled: bool) -> bool:
+    async with get_pool().acquire() as conn:
+        result = await conn.fetchval(
+            """UPDATE business_connections SET admin_diagnostics_enabled=$3
+               WHERE connection_id=$1 AND owner_user_id=$2 RETURNING TRUE""",
+            connection_id, owner_user_id, enabled,
+        )
+    return bool(result)
