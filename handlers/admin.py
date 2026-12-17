@@ -114,7 +114,6 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
             await callback.answer("Hisob topilmadi.", show_alert=True)
         else:
             await _send_account_details(callback.message, bot, rows[0])
-            await callback.answer()
     elif action == "stats":
         rows = await get_admin_connections()
         active = sum(bool(r["is_enabled"]) for r in rows)
