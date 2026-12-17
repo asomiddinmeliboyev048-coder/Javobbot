@@ -1,4 +1,5 @@
 import asyncpg
+from pathlib import Path
 from config import DATABASE_URL
 import os
 
@@ -68,6 +69,9 @@ async def init_db() -> None:
         # Old database installations are upgraded safely without deleting existing records.
         await conn.execute("ALTER TABLE pending_replies ADD COLUMN IF NOT EXISTS sender_name TEXT")
         await conn.execute("ALTER TABLE pending_replies ADD COLUMN IF NOT EXISTS sender_username TEXT")
+        migration_path = Path(__file__).parent / "migrations" / "001_multi_tenant_business_assistant.sql"
+        if migration_path.exists():
+            await conn.execute(migration_path.read_text(encoding="utf-8"))
 
 
 def get_pool() -> asyncpg.Pool:
@@ -173,3 +177,127 @@ async def mark_disclosure_once(connection_id: str, chat_id: int) -> bool:
             connection_id, chat_id
         )
     return bool(inserted)
+
+
+async def get_connection_owner(connection_id: str) -> int | None:
+    async with get_pool().acquire() as conn:
+        return await conn.fetchval(
+            "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
+            connection_id,
+        )
+
+
+async def ensure_connection_settings(connection_id: str, owner_user_id: int) -> dict:
+    async with get_pool().acquire() as conn:
+        await conn.execute(
+            """INSERT INTO connection_settings(connection_id, owner_user_id)
+               VALUES($1, $2) ON CONFLICT(connection_id) DO NOTHING""",
+            connection_id, owner_user_id,
+        )
+        row = await conn.fetchrow(
+            "SELECT * FROM connection_settings WHERE connection_id=$1 AND owner_user_id=$2",
+            connection_id, owner_user_id,
+        )
+    return dict(row) if row else {}
+
+
+async def get_connection_settings(connection_id: str) -> dict:
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT * FROM connection_settings WHERE connection_id=$1", connection_id
+        )
+    return dict(row) if row else {}
+
+
+async def set_connection_auto_reply(connection_id: str, owner_user_id: int, enabled: bool) -> bool:
+    async with get_pool().acquire() as conn:
+        result = await conn.execute(
+            """UPDATE connection_settings SET auto_reply_enabled=$3, updated_at=NOW()
+               WHERE connection_id=$1 AND owner_user_id=$2""",
+            connection_id, owner_user_id, enabled,
+        )
+    return result == "UPDATE 1"
+
+
+async def set_first_reply_text(connection_id: str, owner_user_id: int, value: str) -> bool:
+    async with get_pool().acquire() as conn:
+        result = await conn.execute(
+            """UPDATE connection_settings SET first_reply_text=$3, updated_at=NOW()
+               WHERE connection_id=$1 AND owner_user_id=$2""",
+            connection_id, owner_user_id, value[:1500],
+        )
+    return result == "UPDATE 1"
+
+
+async def get_connection_faq(connection_id: str, owner_user_id: int) -> list[dict]:
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT question, answer, is_active FROM knowledge_faq
+               WHERE connection_id=$1 AND owner_user_id=$2 AND is_active=TRUE
+               ORDER BY id DESC LIMIT 100""",
+            connection_id, owner_user_id,
+        )
+    return [dict(row) for row in rows]
+
+
+async def archive_business_message(connection_id: str, chat_id: int, message_id: int,
+                                    sender_user_id: int | None, sender_name: str | None,
+                                    sender_username: str | None, content_type: str,
+                                    content: str, file_id: str | None = None,
+                                    caption: str | None = None) -> int:
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            """INSERT INTO chat_messages
+               (connection_id, chat_id, role, content, telegram_message_id, sender_user_id,
+                sender_name, sender_username, content_type, file_id, caption)
+               VALUES($1,$2,'user',$3,$4,$5,$6,$7,$8,$9,$10)
+               ON CONFLICT(connection_id, chat_id, telegram_message_id)
+               WHERE telegram_message_id IS NOT NULL DO UPDATE SET content=EXCLUDED.content
+               RETURNING id""",
+            connection_id, chat_id, content[:12000], message_id, sender_user_id,
+            sender_name, sender_username, content_type, file_id, (caption or "")[:1000],
+        )
+        await conn.execute(
+            """INSERT INTO daily_analytics(connection_id, day, incoming_messages)
+               VALUES($1, CURRENT_DATE, 1)
+               ON CONFLICT(connection_id, day) DO UPDATE
+               SET incoming_messages=daily_analytics.incoming_messages+1""",
+            connection_id,
+        )
+    return int(row["id"])
+
+
+async def get_archived_message(connection_id: str, chat_id: int, message_id: int):
+    async with get_pool().acquire() as conn:
+        return await conn.fetchrow(
+            """SELECT * FROM chat_messages
+               WHERE connection_id=$1 AND chat_id=$2 AND telegram_message_id=$3
+               ORDER BY id DESC LIMIT 1""",
+            connection_id, chat_id, message_id,
+        )
+
+
+async def mark_message_deleted(connection_id: str, chat_id: int, message_id: int,
+                                owner_user_id: int) -> dict | None:
+    async with get_pool().acquire() as conn:
+        archived = await conn.fetchrow(
+            """UPDATE chat_messages SET is_deleted=TRUE
+               WHERE connection_id=$1 AND chat_id=$2 AND telegram_message_id=$3
+               RETURNING id, content, content_type, file_id, caption, sender_name, sender_username""",
+            connection_id, chat_id, message_id,
+        )
+        await conn.execute(
+            """INSERT INTO message_deletion_events
+               (connection_id, chat_id, telegram_message_id, owner_user_id, archived_message_id)
+               VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING""",
+            connection_id, chat_id, message_id, owner_user_id,
+            archived["id"] if archived else None,
+        )
+        await conn.execute(
+            """INSERT INTO daily_analytics(connection_id, day, deleted_messages)
+               VALUES($1, CURRENT_DATE, 1)
+               ON CONFLICT(connection_id, day) DO UPDATE
+               SET deleted_messages=daily_analytics.deleted_messages+1""",
+            connection_id,
+        )
+    return dict(archived) if archived else None
