@@ -13,10 +13,12 @@ from aiogram.exceptions import TelegramAPIError
 
 from config import BOT_TOKEN, ADMIN_ID
 from database import (
-    init_db, close_db, save_message, get_history, create_pending,
-    get_pending, resolve_pending, save_connection, get_stats, mark_disclosure_once,
+    init_db, close_db, save_message, get_history, create_pending, ensure_connection_settings,
+    get_pending, resolve_pending, save_connection, get_stats, mark_disclosure_once, get_connection_owner,
 )
 from ai_service import generate_reply
+from handlers.business import router as business_router
+from handlers.panel import router as panel_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +29,8 @@ logger = logging.getLogger("javobbot")
 bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 router = Router()
+dp.include_router(business_router)
+dp.include_router(panel_router)
 dp.include_router(router)
 
 
@@ -103,6 +107,8 @@ async def business_connection_handler(event):
     await save_connection(
         connection.id, connection.user.id, connection.is_enabled, can_reply
     )
+    if connection.is_enabled:
+        await ensure_connection_settings(connection.id, connection.user.id)
     logger.info(
         "Business connection updated: owner=%s enabled=%s can_reply=%s",
         connection.user.id, connection.is_enabled, can_reply
@@ -248,13 +254,14 @@ async def business_text_handler(message: Message):
 
 @router.callback_query(F.data.startswith("approve:"))
 async def approve_reply(callback: CallbackQuery):
-    if not callback.from_user or callback.from_user.id != ADMIN_ID:
-        await callback.answer("Ruxsat yo'q.", show_alert=True)
-        return
     pending_id = int(callback.data.split(":", 1)[1])
     pending = await get_pending(pending_id)
     if not pending or pending["status"] != "pending":
         await callback.answer("Bu javob allaqachon ko'rib chiqilgan.")
+        return
+    owner_id = await get_connection_owner(pending["connection_id"])
+    if not callback.from_user or callback.from_user.id != owner_id:
+        await callback.answer("Bu javob boshqa Business egasiga tegishli.", show_alert=True)
         return
     try:
         connection = await bot.get_business_connection(pending["connection_id"])
@@ -285,10 +292,15 @@ async def approve_reply(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("reject:"))
 async def reject_reply(callback: CallbackQuery):
-    if not callback.from_user or callback.from_user.id != ADMIN_ID:
-        await callback.answer("Ruxsat yo'q.", show_alert=True)
-        return
     pending_id = int(callback.data.split(":", 1)[1])
+    pending = await get_pending(pending_id)
+    if not pending or pending["status"] != "pending":
+        await callback.answer("Bu javob allaqachon ko'rib chiqilgan.")
+        return
+    owner_id = await get_connection_owner(pending["connection_id"])
+    if not callback.from_user or callback.from_user.id != owner_id:
+        await callback.answer("Bu javob boshqa Business egasiga tegishli.", show_alert=True)
+        return
     changed = await resolve_pending(pending_id, "rejected")
     if changed:
         await callback.message.edit_reply_markup(reply_markup=None)
