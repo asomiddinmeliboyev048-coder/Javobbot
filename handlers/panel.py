@@ -193,7 +193,7 @@ async def admin_diagnostics_command(message: Message) -> None:
     value = message.text.partition(" ")[2].strip().lower()
     if value not in {"on", "off"}:
         await message.answer(
-            "Foydalanish: /admindiagnostics on yoki /admindiagnostics off\\n"
+            "Foydalanish: /admindiagnostics on yoki /admindiagnostics off\n"
             "ON bo‘lsa, JavobBot administratori texnik yordam uchun oxirgi xabar parchalarini ko‘ra oladi. "
             "OFF bo‘lsa, xabar matnlari administrator panelida ko‘rsatilmaydi."
         )
