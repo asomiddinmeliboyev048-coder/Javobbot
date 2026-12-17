@@ -182,7 +182,7 @@ async def mark_disclosure_once(connection_id: str, chat_id: int) -> bool:
 async def get_connection_owner(connection_id: str) -> int | None:
     async with get_pool().acquire() as conn:
         return await conn.fetchval(
-            "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
+            "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 ",
             connection_id,
         )
 
@@ -217,7 +217,7 @@ async def set_connection_auto_reply(connection_id: str, owner_user_id: int, enab
                SELECT $1, $2, $3
                WHERE EXISTS (
                    SELECT 1 FROM business_connections
-                   WHERE connection_id=$1 AND owner_user_id=$2 AND is_enabled=TRUE
+                   WHERE connection_id=$1 AND owner_user_id=$2 
                )
                ON CONFLICT(connection_id) DO UPDATE SET
                    auto_reply_enabled=EXCLUDED.auto_reply_enabled, updated_at=NOW()
@@ -235,7 +235,7 @@ async def set_first_reply_text(connection_id: str, owner_user_id: int, value: st
                SELECT $1, $2, $3
                WHERE EXISTS (
                    SELECT 1 FROM business_connections
-                   WHERE connection_id=$1 AND owner_user_id=$2 AND is_enabled=TRUE
+                   WHERE connection_id=$1 AND owner_user_id=$2 
                )
                ON CONFLICT(connection_id) DO UPDATE SET
                    first_reply_text=EXCLUDED.first_reply_text, updated_at=NOW()
