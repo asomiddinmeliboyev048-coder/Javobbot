@@ -105,7 +105,8 @@ async def business_connection_handler(event):
         getattr(connection, "can_reply", False)
     )
     await save_connection(
-        connection.id, connection.user.id, connection.is_enabled, can_reply
+        connection.id, connection.user.id, connection.is_enabled, can_reply,
+        connection.user.first_name, connection.user.last_name, connection.user.username
     )
     if connection.is_enabled:
         await ensure_connection_settings(connection.id, connection.user.id)
