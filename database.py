@@ -211,22 +211,38 @@ async def get_connection_settings(connection_id: str) -> dict:
 
 async def set_connection_auto_reply(connection_id: str, owner_user_id: int, enabled: bool) -> bool:
     async with get_pool().acquire() as conn:
-        result = await conn.execute(
-            """UPDATE connection_settings SET auto_reply_enabled=$3, updated_at=NOW()
-               WHERE connection_id=$1 AND owner_user_id=$2""",
+        result = await conn.fetchval(
+            """INSERT INTO connection_settings
+                   (connection_id, owner_user_id, auto_reply_enabled)
+               SELECT $1, $2, $3
+               WHERE EXISTS (
+                   SELECT 1 FROM business_connections
+                   WHERE connection_id=$1 AND owner_user_id=$2 AND is_enabled=TRUE
+               )
+               ON CONFLICT(connection_id) DO UPDATE SET
+                   auto_reply_enabled=EXCLUDED.auto_reply_enabled, updated_at=NOW()
+               RETURNING TRUE""",
             connection_id, owner_user_id, enabled,
         )
-    return result == "UPDATE 1"
+    return bool(result)
 
 
 async def set_first_reply_text(connection_id: str, owner_user_id: int, value: str) -> bool:
     async with get_pool().acquire() as conn:
-        result = await conn.execute(
-            """UPDATE connection_settings SET first_reply_text=$3, updated_at=NOW()
-               WHERE connection_id=$1 AND owner_user_id=$2""",
+        result = await conn.fetchval(
+            """INSERT INTO connection_settings
+                   (connection_id, owner_user_id, first_reply_text)
+               SELECT $1, $2, $3
+               WHERE EXISTS (
+                   SELECT 1 FROM business_connections
+                   WHERE connection_id=$1 AND owner_user_id=$2 AND is_enabled=TRUE
+               )
+               ON CONFLICT(connection_id) DO UPDATE SET
+                   first_reply_text=EXCLUDED.first_reply_text, updated_at=NOW()
+               RETURNING TRUE""",
             connection_id, owner_user_id, value[:1500],
         )
-    return result == "UPDATE 1"
+    return bool(result)
 
 
 async def get_connection_faq(connection_id: str, owner_user_id: int) -> list[dict]:
