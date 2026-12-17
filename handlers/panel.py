@@ -5,7 +5,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 from database import (
     get_owner_connections, get_connection_settings, set_connection_auto_reply,
-    set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state,
+    set_first_reply_text, get_connection_stats, set_owner_panel_connection, get_owner_panel_state, add_connection_faq, list_connection_faq,
 )
 
 router = Router(name="owner-panel")
@@ -131,3 +131,46 @@ async def auto_reply_command(message: Message) -> None:
         await message.answer("Sozlamani saqlab bo'lmadi.")
     else:
         await message.answer("Avto javob yoqildi." if enabled else "Avto javob o'chirildi.")
+
+
+@router.message(Command("addfaq"))
+async def add_faq_command(message: Message) -> None:
+    if not message.from_user or not message.text:
+        return
+    state = await get_owner_panel_state(message.from_user.id)
+    if not state or not state.get("connection_id"):
+        await message.answer("Avval /panel orqali Business ulanishini tanlang.")
+        return
+    payload = message.text.partition(" ")[2]
+    if "|" not in payload:
+        await message.answer("Foydalanish: /addfaq Savol matni | Javob matni")
+        return
+    question, answer = [part.strip() for part in payload.split("|", 1)]
+    if not question or not answer:
+        await message.answer("Savol va javob ikkalasi ham kiritilishi kerak.")
+        return
+    faq_id = await add_connection_faq(
+        state["connection_id"], message.from_user.id, question, answer
+    )
+    await message.answer(
+        f"FAQ saqlandi. ID: {faq_id}" if faq_id else "FAQ saqlanmadi; ulanishni tekshiring."
+    )
+
+
+@router.message(Command("faqs"))
+async def list_faq_command(message: Message) -> None:
+    if not message.from_user:
+        return
+    state = await get_owner_panel_state(message.from_user.id)
+    if not state or not state.get("connection_id"):
+        await message.answer("Avval /panel orqali Business ulanishini tanlang.")
+        return
+    items = await list_connection_faq(state["connection_id"], message.from_user.id)
+    if not items:
+        await message.answer("Hozircha FAQ qo'shilmagan. /addfaq orqali qo'shing.")
+        return
+    for item in items:
+        await message.answer(
+            f"FAQ #{item['id']}\nSavol: {item['question']}\nJavob: {item['answer']}",
+            parse_mode=None,
+        )
