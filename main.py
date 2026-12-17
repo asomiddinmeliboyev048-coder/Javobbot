@@ -13,10 +13,11 @@ from aiogram.exceptions import TelegramAPIError
 
 from config import BOT_TOKEN, ADMIN_ID
 from database import (
-    init_db, close_db, save_message, get_history, create_pending,
+    init_db, close_db, save_message, get_history, create_pending, ensure_connection_settings,
     get_pending, resolve_pending, save_connection, get_stats, mark_disclosure_once,
 )
 from ai_service import generate_reply
+from handlers.business import router as business_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +28,7 @@ logger = logging.getLogger("javobbot")
 bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 router = Router()
+dp.include_router(business_router)
 dp.include_router(router)
 
 
@@ -103,6 +105,8 @@ async def business_connection_handler(event):
     await save_connection(
         connection.id, connection.user.id, connection.is_enabled, can_reply
     )
+    if connection.is_enabled:
+        await ensure_connection_settings(connection.id, connection.user.id)
     logger.info(
         "Business connection updated: owner=%s enabled=%s can_reply=%s",
         connection.user.id, connection.is_enabled, can_reply
