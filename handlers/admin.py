@@ -145,10 +145,9 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
                 excerpt = escape((item.get("content") or "[matn yo‘q]")[:900])
                 await callback.message.answer(
                     f"💬 <b>{role}</b>{deleted} · {created}\\n"
-                    f"Chat ID: <code>{item['chat_id']}</code>\\n{excerpt}",
+                    f"Chat ID: <code>{item['chat_id']}</code>\n{excerpt}",
                     parse_mode="HTML",
                 )
-        await callback.answer()
     elif action == "home":
         rows = await get_admin_connections()
         active = sum(bool(r["is_enabled"]) for r in rows)
@@ -159,14 +158,3 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
         )
     await callback.answer()
 
-
-@router.callback_query(F.data.startswith("adm:history:"))
-async def admin_history(callback: CallbackQuery) -> None:
-    # Deliberately disabled until the account owner explicitly enables support diagnostics.
-    if not callback.from_user or not _is_admin(callback.from_user.id):
-        await callback.answer("Ruxsat yo‘q.", show_alert=True)
-        return
-    await callback.answer(
-        "Xabarlar tarixiga kirish hisob egasining alohida roziligini talab qiladi.",
-        show_alert=True,
-    )
