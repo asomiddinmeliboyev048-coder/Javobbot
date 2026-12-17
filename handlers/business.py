@@ -50,9 +50,9 @@ async def _notify_owner(bot: Bot, owner_id: int, message: Message,
               f"🆔 Chat: <code>{message.chat.id}</code>\n"
               f"📦 Turi: <code>{message.content_type}</code>")
     try:
-        await bot.send_message(owner_id, header)
+        await bot.send_message(owner_id, header, parse_mode=None)
         if message.text:
-            await bot.send_message(owner_id, message.text[:4000])
+            await bot.send_message(owner_id, message.text[:4000], parse_mode=None)
         else:
             await bot.copy_message(
                 chat_id=owner_id, from_chat_id=message.chat.id,
