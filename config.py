@@ -14,8 +14,6 @@ if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN .env muhitida ko'rsatilmagan")
 if not ADMIN_ID_RAW.isdigit():
     raise RuntimeError("ADMIN_ID raqam bo'lishi kerak")
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY .env muhitida ko'rsatilmagan")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL PostgreSQL manzili ko'rsatilmagan")
 
