@@ -6,7 +6,7 @@ from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 from config import ADMIN_ID
-from database import get_admin_connections, get_admin_connection, get_admin_recent_chats
+from database import (get_admin_connections, get_admin_connection, get_admin_connection_by_id,\n                      get_admin_recent_chats, get_admin_recent_bot_messages, save_connection)
 
 router = Router(name="admin-panel")
 
@@ -55,11 +55,26 @@ async def admin_account_lookup(message: Message, bot: Bot) -> None:
 
 
 async def _send_account_details(target, bot: Bot, row: dict) -> None:
+    # Old records may lack profile fields; refresh them from Telegram's current Business connection.
+    try:
+        live = await bot.get_business_connection(row["connection_id"])
+        user = live.user
+        await save_connection(
+            live.id, user.id, live.is_enabled,
+            bool(getattr(live.rights, "can_reply", False)) if live.rights else bool(getattr(live, "can_reply", False)),
+            user.first_name, user.last_name, user.username,
+        )
+        row["owner_first_name"] = user.first_name or row.get("owner_first_name")
+        row["owner_last_name"] = user.last_name or row.get("owner_last_name")
+        row["owner_username"] = user.username or row.get("owner_username")
+    except Exception:
+        pass
     username = f"@{row['owner_username']}" if row.get("owner_username") else "username yo‘q"
     name = " ".join(filter(None, [row.get("owner_first_name"), row.get("owner_last_name")])) or "Noma’lum"
     status = "Faol" if row["is_enabled"] else "Uzilgan"
     diagnostics = "Yoqilgan" if row["admin_diagnostics_enabled"] else "O‘chirilgan"
     created = row["created_at"].strftime("%d.%m.%Y %H:%M UTC") if row.get("created_at") else "Noma’lum"
+    recent_replies = await get_admin_recent_bot_messages(row["connection_id"], 5)
     text = (
         "👤 BUSINESS HISOBI\n\n"
         f"Profil: {escape(name)}\n"
@@ -72,8 +87,16 @@ async def _send_account_details(target, bot: Bot, row: dict) -> None:
         f"Avtojavob: {'Yoqilgan' if row.get('auto_reply_enabled') else 'O‘chirilgan'}\n"
         f"Xabarlar: {row.get('messages_count', 0)}\n"
         f"Suhbatlar: {row.get('chats_count', 0)}\n"
-        f"Admin diagnostikasi: {diagnostics}"
+        f"Admin diagnostikasi: {diagnostics} (to‘liq chat tarixi uchun hisob egasining roziligi kerak)"
     )
+    if recent_replies:
+        text += "\\n\\n🤖 BOT YUBORGAN OXIRGI JAVOBLAR"
+        for index, item in enumerate(recent_replies, 1):
+            stamp = item["created_at"].strftime("%d.%m.%Y %H:%M UTC")
+            excerpt = escape((item.get("content") or "[matn yo‘q]")[:650])
+            text += f"\\n\\n{index}. {stamp} · Chat {item['chat_id']}\\n{excerpt}"
+    else:
+        text += "\\n\\n🤖 Bot hali saqlangan javob yubormagan."
     buttons = []
     if row["admin_diagnostics_enabled"]:
         buttons.append([InlineKeyboardButton(
@@ -102,18 +125,18 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
             name = " ".join(filter(None, [row.get("owner_first_name"), row.get("owner_last_name")])) or str(row["owner_user_id"])
             status = "🟢" if row["is_enabled"] else "⚪"
             label = f"{status} {name[:24]} · {row['owner_user_id']}"
-            buttons.append([InlineKeyboardButton(text=label, callback_data=f"adm:detail:{row['owner_user_id']}")])
+            buttons.append([InlineKeyboardButton(text=label, callback_data=f"adm:detail:{row['connection_id']}")])
         buttons.append([InlineKeyboardButton(text="🏠 Admin bosh sahifa", callback_data="adm:home:0")])
         await callback.message.edit_text(
             f"👥 Business hisoblari: {len(rows)} ta\nBatafsil ko‘rish uchun hisobni tanlang:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
         )
     elif action == "detail":
-        rows = await get_admin_connection(int(raw))
-        if not rows:
+        row = await get_admin_connection_by_id(raw)
+        if not row:
             await callback.answer("Hisob topilmadi.", show_alert=True)
         else:
-            await _send_account_details(callback.message, bot, rows[0])
+            await _send_account_details(callback.message, bot, row)
     elif action == "stats":
         rows = await get_admin_connections()
         active = sum(bool(r["is_enabled"]) for r in rows)
