@@ -163,12 +163,14 @@ async def business_text_handler(message: Message):
         sender_name = (sender.full_name if sender else message.chat.full_name) or "Noma’lum"
         sender_username = sender.username if sender else None
         if await mark_disclosure_once(connection_id, message.chat.id):
+            disclosure_text = "Salom! Men akkaunt egasining yordamchisiman. Xabaringizga imkon qadar tez javob beraman; egasining shaxsiy qarori yoki tasdig‘i kerak bo‘lsa, albatta yetkazaman."
             await bot.send_message(
                 chat_id=message.chat.id,
-                text="Salom! Men akkaunt egasining yordamchisiman. Xabaringizga imkon qadar tez javob beraman; egasining shaxsiy qarori yoki tasdig‘i kerak bo‘lsa, albatta yetkazaman.",
+                text=disclosure_text,
                 business_connection_id=connection_id,
                 parse_mode=None,
             )
+            await save_message(connection_id, message.chat.id, "assistant", disclosure_text)
         history = await get_history(connection_id, message.chat.id)
         # Joriy xabar history ichida bor; generate_reply uni takrorlamasligi uchun chiqaramiz.
         history = history[:-1]
@@ -199,12 +201,14 @@ async def business_text_handler(message: Message):
                 await bot.send_message(ADMIN_ID, admin_text, reply_markup=approval_keyboard(pending_id))
             except TelegramAPIError:
                 logger.exception("Admin'ga tasdiq xabarini yuborib bo'lmadi")
+            owner_notice = "Xabaringizni muhim deb hisobladim. Uni Asomiddinga albatta yetkazib qo‘yaman. Bu masala bo‘yicha Asomiddin o‘zlari sizga javob beradilar."
             await bot.send_message(
                 chat_id=message.chat.id,
-                text="Xabaringizni muhim deb hisobladim. Uni Asomiddinga albatta yetkazib qo‘yaman. Bu masala bo‘yicha Asomiddin o‘zlari sizga javob beradilar.",
+                text=owner_notice,
                 business_connection_id=connection_id,
                 parse_mode=None,
             )
+            await save_message(connection_id, message.chat.id, "assistant", owner_notice)
             return
 
         await bot.send_message(
@@ -251,6 +255,7 @@ async def business_text_handler(message: Message):
                 business_connection_id=connection_id,
                 parse_mode=None,
             )
+            await save_message(connection_id, message.chat.id, "assistant", safe_reply)
         except Exception:
             logger.exception("Xatolikdan keyingi xavfsiz javobni yuborib bo'lmadi")
 
