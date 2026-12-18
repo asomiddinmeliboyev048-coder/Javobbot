@@ -123,7 +123,7 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
             return
         buttons = []
         for row in rows[:40]:
-            if not row.get("owner_first_name") and not row.get("owner_username"):
+            if not row.get("owner_first_name") or not row.get("owner_username"):
                 try:
                     live = await bot.get_business_connection(row["connection_id"])
                     user = live.user
@@ -132,9 +132,9 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
                         bool(getattr(live.rights, "can_reply", False)) if live.rights else bool(getattr(live, "can_reply", False)),
                         user.first_name, user.last_name, user.username,
                     )
-                    row["owner_first_name"] = user.first_name
-                    row["owner_last_name"] = user.last_name
-                    row["owner_username"] = user.username
+                    row["owner_first_name"] = user.first_name or row.get("owner_first_name")
+                    row["owner_last_name"] = user.last_name or row.get("owner_last_name")
+                    row["owner_username"] = user.username or row.get("owner_username")
                 except Exception:
                     pass
             name = " ".join(filter(None, [row.get("owner_first_name"), row.get("owner_last_name")])) or str(row["owner_user_id"])
