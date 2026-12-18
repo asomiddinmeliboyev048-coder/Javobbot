@@ -146,9 +146,9 @@ async def save_connection(connection_id: str, owner_user_id: int, enabled: bool,
                  owner_user_id=EXCLUDED.owner_user_id,
                  is_enabled=EXCLUDED.is_enabled,
                  can_reply=EXCLUDED.can_reply,
-                 owner_first_name=EXCLUDED.owner_first_name,
-                 owner_last_name=EXCLUDED.owner_last_name,
-                 owner_username=EXCLUDED.owner_username,
+                 owner_first_name=COALESCE(EXCLUDED.owner_first_name, business_connections.owner_first_name),
+                 owner_last_name=COALESCE(EXCLUDED.owner_last_name, business_connections.owner_last_name),
+                 owner_username=COALESCE(EXCLUDED.owner_username, business_connections.owner_username),
                  updated_at=NOW()""",
             connection_id, owner_user_id, enabled, can_reply, first_name, last_name, username
         )
@@ -435,6 +435,38 @@ async def get_admin_connections() -> list[dict]:
                LEFT JOIN chat_messages cm USING(connection_id)
                GROUP BY bc.connection_id, cs.auto_reply_enabled
                ORDER BY bc.created_at DESC"""
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_admin_connection_by_id(connection_id: str) -> dict | None:
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            """SELECT bc.connection_id, bc.owner_user_id, bc.owner_first_name,
+                      bc.owner_last_name, bc.owner_username, bc.created_at,
+                      bc.is_enabled, bc.can_reply, bc.admin_diagnostics_enabled,
+                      COALESCE(cs.auto_reply_enabled, FALSE) AS auto_reply_enabled,
+                      COUNT(cm.id)::BIGINT AS messages_count,
+                      COUNT(DISTINCT cm.chat_id)::BIGINT AS chats_count
+               FROM business_connections bc
+               LEFT JOIN connection_settings cs USING(connection_id)
+               LEFT JOIN chat_messages cm USING(connection_id)
+               WHERE bc.connection_id=$1
+               GROUP BY bc.connection_id, cs.auto_reply_enabled""",
+            connection_id,
+        )
+    return dict(row) if row else None
+
+
+async def get_admin_recent_bot_messages(connection_id: str, limit: int = 5) -> list[dict]:
+    """Return the latest replies sent by the bot for the selected Business account."""
+    async with get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT chat_id, content, created_at
+               FROM chat_messages
+               WHERE connection_id=$1 AND role='assistant'
+               ORDER BY id DESC LIMIT $2""",
+            connection_id, min(max(limit, 1), 10),
         )
     return [dict(row) for row in rows]
 
