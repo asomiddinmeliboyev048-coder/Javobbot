@@ -143,7 +143,7 @@ async def admin_callbacks(callback: CallbackQuery, bot: Bot) -> None:
                 created = item["created_at"].strftime("%d.%m.%Y %H:%M UTC")
                 excerpt = escape((item.get("content") or "[matn yo‘q]")[:900])
                 await callback.message.answer(
-                    f"💬 <b>{role}</b>{deleted} · {created}\\n"
+                    f"💬 <b>{role}</b>{deleted} · {created}\n"
                     f"Chat ID: <code>{item['chat_id']}</code>\n{excerpt}",
                     parse_mode="HTML",
                 )
