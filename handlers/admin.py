@@ -90,13 +90,13 @@ async def _send_account_details(target, bot: Bot, row: dict) -> None:
         f"Admin diagnostikasi: {diagnostics} (to‘liq chat tarixi uchun hisob egasining roziligi kerak)"
     )
     if recent_replies:
-        text += "\\n\\n🤖 BOT YUBORGAN OXIRGI JAVOBLAR"
+        text += "\n\n🤖 BOT YUBORGAN OXIRGI JAVOBLAR"
         for index, item in enumerate(recent_replies, 1):
             stamp = item["created_at"].strftime("%d.%m.%Y %H:%M UTC")
             excerpt = escape((item.get("content") or "[matn yo‘q]")[:650])
-            text += f"\\n\\n{index}. {stamp} · Chat {item['chat_id']}\\n{excerpt}"
+            text += f"\n\n{index}. {stamp} · Chat {item['chat_id']}\n{excerpt}"
     else:
-        text += "\\n\\n🤖 Bot hali saqlangan javob yubormagan."
+        text += "\n\n🤖 Bot hali saqlangan javob yubormagan."
     buttons = []
     if row["admin_diagnostics_enabled"]:
         buttons.append([InlineKeyboardButton(
